@@ -393,7 +393,13 @@ class SettingsPage(QWidget):
 
     def _populate_models(self, provider: str) -> None:
         self.model_combo.clear()
-        self.model_combo.addItems(DEFAULT_MODELS.get(provider, ["default"]))
+        models = list(DEFAULT_MODELS.get(provider, ["default"]))
+        if provider == "ollama":
+            installed = self.runtime.llm.list_ollama_models()
+            for m in installed:
+                if m not in models:
+                    models.insert(0, m)
+        self.model_combo.addItems(models)
 
     def _on_provider_changed(self, provider: str) -> None:
         self._populate_models(provider)

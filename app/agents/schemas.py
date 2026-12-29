@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 class UIElement(BaseModel):
     """Represents a detected UI element on screen or in the browser DOM."""
 
+    mark_id: int | None = Field(default=None, description="Sequential Set-of-Marks label ID (1..N).")
     kind: str = Field(default="element", description="button, input, menu, dialog, text, link, etc.")
     label: str = Field(default="")
     x: int = Field(default=0)
@@ -17,7 +18,7 @@ class UIElement(BaseModel):
     width: int = Field(default=0)
     height: int = Field(default=0)
     confidence: float = Field(default=0.0, ge=0.0, le=1.0)
-    source: str = Field(default="vision", description="vision | ocr | opencv | dom")
+    source: str = Field(default="vision", description="uia | vision | ocr | opencv | dom")
 
     @property
     def center(self) -> tuple[int, int]:
@@ -25,7 +26,7 @@ class UIElement(BaseModel):
 
 
 class ScreenObservation(BaseModel):
-    """Combined observation snapshot from screenshot capture, OCR, CV, and active window."""
+    """Combined observation snapshot from screenshot capture, UIA, OCR, CV, and active window."""
 
     timestamp: str
     active_window: str = ""
@@ -33,6 +34,7 @@ class ScreenObservation(BaseModel):
     height: int = 0
     monitor_index: int = 1
     screenshot_path: str = ""
+    annotated_screenshot_path: str = ""
     ocr_text: str = ""
     elements: list[UIElement] = Field(default_factory=list)
     vision_summary: str = ""

@@ -10,8 +10,11 @@ from PIL import Image, ImageDraw
 
 from app.computer.controller import DesktopController
 from app.computer.screen import MonitorInfo, ScreenCapture
+from app.computer.uia import parse_uia_json
 from app.security.permissions import PermissionDeniedError, PermissionManager
 from app.vision.analyzer import compute_image_diff, detect_ui_regions
+from app.vision.annotator import annotate_set_of_marks, draw_action_marker
+from app.agents.schemas import UIElement
 
 
 def test_scale_point_from_resized_image() -> None:
@@ -81,3 +84,33 @@ def test_desktop_controller_observes_and_executes_mouse_actions(tmp_path: Path) 
         hk = ctrl.hotkey("ctrl+shift+s")
         assert hk["keys"] == ["ctrl", "shift", "s"]
         mock_pag.hotkey.assert_called_once_with("ctrl", "shift", "s")
+
+
+def test_parse_uia_json_and_click_mark(tmp_path: Path) -> None:
+    raw = '[{"kind":"button","label":"Save","x":120,"y":80,"width":60,"height":30}]'
+    els = parse_uia_json(raw)
+    assert len(els) == 1
+    assert els[0].label == "Save"
+    assert els[0].source == "uia"
+
+    perms = PermissionManager(require_confirmations=False)
+    ctrl = DesktopController(permissions=perms, screenshots_dir=tmp_path)
+    ctrl.update_marks({1: ("Save", 150, 95)})
+    mock_pag = MagicMock()
+    with patch("app.computer.controller._get_pyautogui", return_value=mock_pag):
+        res = ctrl.click_element_name("save")
+        assert res["mark_id"] == 1
+        assert res["x"] == 150 and res["y"] == 95
+        mock_pag.click.assert_called_once_with(x=150, y=95, button="left")
+
+
+def test_set_of_marks_annotator_and_action_crosshair(tmp_path: Path) -> None:
+    img = Image.new("RGB", (400, 300), color=(25, 25, 30))
+    el = UIElement(mark_id=1, kind="button", label="Run", x=40, y=60, width=90, height=34, source="uia")
+    ann_img, png_bytes, ann_path = annotate_set_of_marks(img, [el], screenshots_dir=tmp_path, save=True)
+    assert ann_img.size == (400, 300)
+    assert len(png_bytes) > 0
+    assert Path(ann_path).exists()
+
+    overlay_path = draw_action_marker(img, 85, 77, label="Run", screenshots_dir=tmp_path)
+    assert Path(overlay_path).exists()

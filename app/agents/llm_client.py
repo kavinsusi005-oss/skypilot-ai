@@ -49,6 +49,28 @@ class LLMClient:
     def active_model(self) -> str:
         return self.settings.model
 
+    def supports_vision(self, provider: ProviderName | None = None, model: str | None = None) -> bool:
+        """Heuristic check whether the active model accepts image inputs."""
+        p = (provider or self.settings.provider).lower()
+        m = (model or self.settings.model).lower()
+        if p == "gemini":
+            return True
+        if p == "anthropic":
+            return "claude" in m
+        vision_tokens = ("vision", "-vl", "llava", "gpt-4o", "gpt-4.1", "gpt-4-turbo", "pixtral", "gemma3", "moondream", "minicpm-v")
+        return any(tok in m for tok in vision_tokens)
+
+    def list_ollama_models(self) -> list[str]:
+        """Discover locally installed Ollama models synchronously."""
+        base = self.settings.ollama_base_url.rstrip("/")
+        try:
+            resp = httpx.get(f"{base}/api/tags", timeout=3.0)
+            if resp.status_code < 400:
+                return [str(m["name"]) for m in resp.json().get("models", []) if "name" in m]
+        except Exception:
+            pass
+        return []
+
     def get_api_key(self, provider: ProviderName | None = None) -> str:
         p = provider or self.settings.provider
         if p == "openai":
@@ -388,7 +410,7 @@ class LLMClient:
             "model": model,
             "messages": payload_msgs,
             "stream": False,
-            "options": {"temperature": temperature},
+            "options": {"temperature": temperature, "num_ctx": 8192},
         }
         if json_mode:
             body["format"] = "json"

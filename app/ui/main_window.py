@@ -495,11 +495,11 @@ class MainWindow(QMainWindow):
         self._observe_worker.start()
 
     def _on_observed(self, obs: dict[str, Any]) -> None:
-        path = str(obs.get("screenshot_path", ""))
+        path = str(obs.get("annotated_screenshot_path") or obs.get("screenshot_path") or "")
         title = str(obs.get("active_window", "Desktop"))
         count = len(obs.get("elements", []))
         if path:
-            self.preview.set_screenshot(path, f"{title[:38]} • {count} UI elements ({obs.get('source', '')})")
+            self.preview.set_screenshot(path, f"{title[:36]} • {count} marked controls ({obs.get('source', '')})")
 
     # --- Quick voice push-to-talk from composer ---
     def _quick_voice_toggle(self) -> None:

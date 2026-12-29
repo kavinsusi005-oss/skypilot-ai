@@ -42,6 +42,56 @@ class DesktopController:
         self._last_screenshot_path: str = ""
         self._last_monitor_size: tuple[int, int] | None = None
         self._active_monitor: int = 1
+        self._marks: dict[int, tuple[str, int, int]] = {}  # mark_id -> (label, global_x, global_y)
+
+    def update_marks(self, marks: dict[int, tuple[str, int, int]]) -> None:
+        self._marks = dict(marks)
+
+    def click_mark(self, mark_id: int, button: str = "left") -> dict[str, Any]:
+        mid = int(mark_id)
+        if mid not in self._marks:
+            raise ValueError(f"Unknown mark_id {mid}. Observe the screen first to refresh element marks.")
+        label, gx, gy = self._marks[mid]
+        self.permissions.check_permission("computer", "click", {"mark_id": mid, "label": label, "x": gx, "y": gy, "button": button})
+        pag = _get_pyautogui()
+        pag.click(x=gx, y=gy, button=button)
+        return {"action": "click_mark", "mark_id": mid, "label": label, "x": gx, "y": gy, "button": button}
+
+    def double_click_mark(self, mark_id: int) -> dict[str, Any]:
+        mid = int(mark_id)
+        if mid not in self._marks:
+            raise ValueError(f"Unknown mark_id {mid}. Observe the screen first.")
+        label, gx, gy = self._marks[mid]
+        self.permissions.check_permission("computer", "double_click", {"mark_id": mid, "label": label, "x": gx, "y": gy})
+        pag = _get_pyautogui()
+        pag.doubleClick(x=gx, y=gy)
+        return {"action": "double_click_mark", "mark_id": mid, "label": label, "x": gx, "y": gy}
+
+    def type_into_mark(self, mark_id: int, text: str, press_enter: bool = False) -> dict[str, Any]:
+        mid = int(mark_id)
+        if mid not in self._marks:
+            raise ValueError(f"Unknown mark_id {mid}. Observe the screen first.")
+        label, gx, gy = self._marks[mid]
+        self.permissions.check_permission("computer", "click", {"mark_id": mid, "label": label, "x": gx, "y": gy})
+        self.permissions.check_permission("computer", "type_text", {"length": len(text)})
+        pag = _get_pyautogui()
+        pag.click(x=gx, y=gy)
+        time.sleep(0.08)
+        pag.write(text, interval=0.01)
+        if press_enter:
+            pag.press("enter")
+        return {"action": "type_into_mark", "mark_id": mid, "label": label, "x": gx, "y": gy, "length": len(text), "enter": press_enter}
+
+    def click_element_name(self, name: str) -> dict[str, Any]:
+        target = name.strip().lower()
+        if not target:
+            raise ValueError("Element name cannot be empty.")
+        match = next(((mid, info) for mid, info in self._marks.items() if info[0].strip().lower() == target), None)
+        if not match:
+            match = next(((mid, info) for mid, info in self._marks.items() if target in info[0].strip().lower()), None)
+        if not match:
+            raise ValueError(f"No visible UI element matching '{name}'. Observe screen again.")
+        return self.click_mark(match[0])
 
     @property
     def last_screenshot_path(self) -> str:
