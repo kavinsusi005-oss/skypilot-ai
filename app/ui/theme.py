@@ -30,8 +30,8 @@ QFrame#HeaderBar {
 }
 
 QFrame#ComposerBar {
-    background-color: #1a1e26;
-    border: 1px solid #2e3442;
+    background-color: #1c212c;
+    border: 1.5px solid #4f8cff;
     border-radius: 12px;
 }
 

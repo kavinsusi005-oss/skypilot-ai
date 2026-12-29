@@ -43,8 +43,8 @@ class MainWindow(QMainWindow):
         self._nav_buttons: dict[str, QPushButton] = {}
 
         self.setWindowTitle(f"{runtime.settings.app_name} — Autonomous Desktop Agent")
-        self.resize(1380, 860)
-        self.setMinimumSize(1024, 680)
+        self.resize(1220, 680)
+        self.setMinimumSize(900, 560)
         self.setStyleSheet(FLUENT_DARK_QSS)
 
         self._prompt_bridge = PermissionPromptBridge(self)
@@ -58,13 +58,14 @@ class MainWindow(QMainWindow):
         self._update_status_pills()
         self._add_bubble(
             "assistant",
-            "Welcome to SKYPILOT AI. Choose an agent mode in the sidebar and describe your task.\n\n"
-            "• Computer Agent: Observe desktop, click, type, launch & operate apps.\n"
-            "• Browser Agent: DOM-first Playwright browsing, search, forms & extraction.\n"
-            "• Coding Agent: Scaffold projects, edit code, run commands & tests inside your approved workspace.\n\n"
+            "Welcome to SKYPILOT AI. Type a command in the box below (or click a quick chip) and press Enter.\n\n"
+            "• Computer Agent: Observe desktop, click UI marks, type, launch & operate apps.\n"
+            "• Browser Agent: DOM-first Chrome/Edge browsing, search, forms & extraction.\n"
+            "• Coding Agent: Scaffold projects, edit code, run commands & tests inside your workspace.\n\n"
             "Tip: Press Ctrl+Shift+Esc anytime for Emergency STOP.",
             badge="Ready",
         )
+        QTimer.singleShot(150, self.prompt_input.setFocus)
 
     def _build_ui(self) -> None:
         root = QWidget()
@@ -75,7 +76,7 @@ class MainWindow(QMainWindow):
         # --- Left Sidebar ---
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(232)
+        sidebar.setFixedWidth(200)
         sb_layout = QVBoxLayout(sidebar)
         sb_layout.setContentsMargins(14, 18, 14, 16)
         sb_layout.setSpacing(6)
@@ -142,10 +143,11 @@ class MainWindow(QMainWindow):
         splitter.addWidget(self.stack)
 
         right_panel = self._build_right_panel()
+        right_panel.setMinimumWidth(260)
         splitter.addWidget(right_panel)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
-        splitter.setSizes([760, 380])
+        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([720, 300])
 
         root_layout.addWidget(splitter, 1)
         self.setCentralWidget(root)
@@ -198,39 +200,74 @@ class MainWindow(QMainWindow):
         self.chat_scroll.setWidget(self.chat_container)
         layout.addWidget(self.chat_scroll, 1)
 
-        # Composer area
+        # Composer area (always pinned at bottom, clearly visible)
         comp_wrap = QWidget()
         cw_l = QVBoxLayout(comp_wrap)
-        cw_l.setContentsMargins(20, 10, 20, 16)
+        cw_l.setContentsMargins(16, 8, 16, 12)
+        cw_l.setSpacing(6)
+
+        # Quick command suggestion chips
+        chips_row = QHBoxLayout()
+        chips_row.setSpacing(6)
+        quick_cmds = [
+            ("Open Notepad", "Open Notepad and type Hello from SKYPILOT AI", "computer"),
+            ("Calc Project", "Create a Python project called calc, write a simple calculator program, and run it", "coding"),
+            ("Web Search", "Search the web for latest AI news and summarize the top results", "browser"),
+            ("Inspect Screen", "Take a screenshot and tell me what is currently open", "computer"),
+        ]
+        for label, cmd, mode in quick_cmds:
+            chip = QPushButton(label)
+            chip.setStyleSheet(
+                "QPushButton { background: #1c222e; color: #93c5fd; border: 1px solid #2d3b54; "
+                "border-radius: 12px; padding: 3px 9px; font-size: 11px; } "
+                "QPushButton:hover { background: #263147; border-color: #4f8cff; }"
+            )
+            chip.clicked.connect(lambda _=False, c=cmd, m=mode: self._fill_and_send(c, m))
+            chips_row.addWidget(chip)
+        chips_row.addStretch(1)
+        cw_l.addLayout(chips_row)
 
         composer = QFrame()
         composer.setObjectName("ComposerBar")
+        composer.setMinimumHeight(56)
         c_layout = QHBoxLayout(composer)
         c_layout.setContentsMargins(10, 8, 10, 8)
-        c_layout.setSpacing(8)
+        c_layout.setSpacing(10)
 
         self.mic_quick_btn = QPushButton("🎤")
         self.mic_quick_btn.setObjectName("MicBtn")
+        self.mic_quick_btn.setFixedSize(40, 40)
         self.mic_quick_btn.setToolTip("Push-to-talk voice command")
         self.mic_quick_btn.clicked.connect(self._quick_voice_toggle)
         c_layout.addWidget(self.mic_quick_btn)
 
         self.prompt_input = QLineEdit()
+        self.prompt_input.setMinimumHeight(40)
         self.prompt_input.setPlaceholderText(
-            "Ask SKYPILOT AI to operate your desktop, browse the web, or build code…"
+            "Type your command here (e.g. 'Open Notepad and type hello') — press Enter to run"
         )
-        self.prompt_input.setStyleSheet("border: none; background: transparent; font-size: 13px;")
+        self.prompt_input.setStyleSheet(
+            "QLineEdit { background: #12151c; color: #f8fafc; border: 1px solid #2e3748; "
+            "border-radius: 8px; padding: 8px 12px; font-size: 14px; } "
+            "QLineEdit:focus { border: 1.5px solid #60a5fa; }"
+        )
         self.prompt_input.returnPressed.connect(self._send_prompt)
         c_layout.addWidget(self.prompt_input, 1)
 
-        self.send_btn = QPushButton("Run Task →")
+        self.send_btn = QPushButton("Send →")
         self.send_btn.setObjectName("PrimaryBtn")
+        self.send_btn.setFixedSize(108, 40)
         self.send_btn.clicked.connect(self._send_prompt)
         c_layout.addWidget(self.send_btn)
 
         cw_l.addWidget(composer)
         layout.addWidget(comp_wrap)
         return page
+
+    def _fill_and_send(self, command: str, mode: str) -> None:
+        self._on_nav(mode)
+        self.prompt_input.setText(command)
+        self._send_prompt()
 
     def _build_right_panel(self) -> QFrame:
         panel = QFrame()
@@ -240,14 +277,14 @@ class MainWindow(QMainWindow):
         layout.setSpacing(10)
 
         obs_hdr = QHBoxLayout()
-        lbl = QLabel("SCREEN OBSERVATION")
+        lbl = QLabel("OBSERVATION")
         lbl.setObjectName("SectionTitle")
         obs_hdr.addWidget(lbl)
         obs_hdr.addStretch(1)
         self.auto_obs_cb = QCheckBox("Auto")
         self.auto_obs_cb.toggled.connect(self._toggle_auto_observe)
         obs_hdr.addWidget(self.auto_obs_cb)
-        cap_btn = QPushButton("Capture Now")
+        cap_btn = QPushButton("Capture")
         cap_btn.clicked.connect(self._capture_now)
         obs_hdr.addWidget(cap_btn)
         layout.addLayout(obs_hdr)
