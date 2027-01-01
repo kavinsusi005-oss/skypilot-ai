@@ -159,6 +159,7 @@ class AutonomousPlanner:
         agent_mode: str = "computer",
         conversation_id: str | None = None,
         attached_file_context: str = "",
+        preferred_language: str = "auto",
         on_event: PlannerEventCallback | None = None,
     ) -> dict[str, Any]:
         """Smart Mark-XXXIX-OR style entry point.
@@ -178,6 +179,7 @@ class AutonomousPlanner:
             history=history,
             active_mode=agent_mode,
             attached_file_context=attached_file_context,
+            preferred_language=preferred_language,
         )
         route_mode = str(decision.get("mode", "reply")).lower()
 

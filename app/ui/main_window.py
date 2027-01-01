@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -39,6 +40,7 @@ from app.ui.pages import SettingsPage, TaskHistoryPage, VoiceAssistantPage
 from app.ui.theme import FLUENT_DARK_QSS
 from app.ui.widgets import MessageBubble, PermissionPromptBridge, ScreenshotPreview, TimelineEntry
 from app.ui.workers import ObserveWorker, TaskWorker, VoiceTranscribeWorker
+from app.voice.tts import LANGUAGE_LABELS
 
 
 class MainWindow(QMainWindow):
@@ -224,6 +226,20 @@ class MainWindow(QMainWindow):
         self.task_status_pill.setObjectName("StatusPill")
         h_layout.addWidget(self.task_status_pill)
         h_layout.addStretch(1)
+
+        self.lang_combo = QComboBox()
+        self.lang_combo.setToolTip("Voice & reply language (Auto detects English, Tamil, Hindi, Telugu, Malayalam, Kannada, etc.)")
+        self.lang_combo.setMinimumWidth(116)
+        for code, label in LANGUAGE_LABELS:
+            self.lang_combo.addItem(label, code)
+        self.lang_combo.currentIndexChanged.connect(self._on_language_changed)
+        h_layout.addWidget(self.lang_combo)
+
+        self.voice_reply_cb = QCheckBox("🔊 Speak")
+        self.voice_reply_cb.setChecked(True)
+        self.voice_reply_cb.setToolTip("Speak replies aloud using multilingual neural voices")
+        self.voice_reply_cb.toggled.connect(self._on_voice_reply_toggled)
+        h_layout.addWidget(self.voice_reply_cb)
 
         self.pause_btn = QPushButton("Pause")
         self.pause_btn.setEnabled(False)
@@ -550,6 +566,7 @@ class MainWindow(QMainWindow):
             mode,
             self._conversation_id,
             attached_file_context=attached_ctx,
+            preferred_language=self.runtime.voice.language,
         )
         self._task_worker.event_emitted.connect(self._on_planner_event)
         self._task_worker.finished_result.connect(self._on_task_finished)
@@ -586,6 +603,15 @@ class MainWindow(QMainWindow):
         elif etype == "error":
             self._add_timeline("ERROR", str(evt.get("message", "")))
 
+    def _on_language_changed(self) -> None:
+        code = str(self.lang_combo.currentData() or "auto")
+        self.runtime.voice.set_language(code)
+
+    def _on_voice_reply_toggled(self, enabled: bool) -> None:
+        self.runtime.voice.tts.enabled = enabled
+        if not enabled:
+            self.runtime.voice.tts.stop()
+
     def _on_task_finished(self, result: dict[str, Any]) -> None:
         self._conversation_id = result.get("conversation_id") or self._conversation_id
         status = str(result.get("status", "done"))
@@ -594,6 +620,8 @@ class MainWindow(QMainWindow):
         self._add_bubble("assistant", summary, badge=route if status == "replied" else status)
         if route != "reply":
             self._add_timeline("DONE", f"{status}: {summary[:200]}")
+        if self.voice_reply_cb.isChecked() and summary:
+            self.runtime.voice.speak(summary)
         self._reset_task_controls("READY")
 
     def _on_task_failed(self, err: str) -> None:

@@ -63,3 +63,15 @@ def test_quick_actions_system_info_and_file_context(tmp_path: Path) -> None:
     sample.write_text("print('hello world')\n", encoding="utf-8")
     ctx = read_file_context(str(sample))
     assert "demo.py" in ctx and "print('hello world')" in ctx
+
+
+def test_tts_detects_english_and_regional_scripts() -> None:
+    from app.voice.tts import detect_language_code
+
+    assert detect_language_code("Hello, how can I help you?") == "en-IN"
+    assert detect_language_code("வணக்கம்! நான் எப்படி உதவட்டும்?") == "ta-IN"
+    assert detect_language_code("नमस्ते! मैं आपकी कैसे मदद कर सकता हूँ?") == "hi-IN"
+    assert detect_language_code("నమస్కారం! నేను మీకు ఎలా సహాయం చేయగలను?") == "te-IN"
+    assert detect_language_code("നമസ്കാരം! എനിക്ക് എങ്ങനെ സഹായിക്കാം?") == "ml-IN"
+    assert detect_language_code("ನಮಸ್ಕಾರ! ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಬಹುದು?") == "kn-IN"
+    assert detect_language_code("Hello", preferred="ta-IN") == "ta-IN"

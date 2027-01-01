@@ -26,6 +26,7 @@ class TaskWorker(QThread):
         conversation_id: str | None,
         *,
         attached_file_context: str = "",
+        preferred_language: str = "auto",
     ) -> None:
         super().__init__()
         self.runtime = runtime
@@ -33,6 +34,7 @@ class TaskWorker(QThread):
         self.agent_mode = agent_mode
         self.conversation_id = conversation_id
         self.attached_file_context = attached_file_context
+        self.preferred_language = preferred_language
 
     def run(self) -> None:
         try:
@@ -42,6 +44,7 @@ class TaskWorker(QThread):
                     agent_mode=self.agent_mode,
                     conversation_id=self.conversation_id,
                     attached_file_context=self.attached_file_context,
+                    preferred_language=self.preferred_language,
                     on_event=lambda evt: self.event_emitted.emit(evt),
                 )
             )

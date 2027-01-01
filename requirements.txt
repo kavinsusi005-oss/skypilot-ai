@@ -30,7 +30,8 @@ pytesseract>=0.3.13
 # Browser automation
 playwright>=1.48.0
 
-# Voice (TTS & STT)
+# Voice (Multilingual Neural TTS & STT)
+edge-tts>=7.0.0
 pyttsx3>=2.98
 SpeechRecognition>=3.10.4
 sounddevice>=0.5.0

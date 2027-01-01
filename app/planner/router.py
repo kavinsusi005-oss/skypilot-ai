@@ -61,7 +61,8 @@ RULES:
 - NEVER choose `agent_task` for greetings, small talk, simple questions, or single-step actions!
 - NEVER try to click SKYPILOT AI's own chat box to reply to the user!
 - Keep direct replies warm, clear, and concise.
-- Extract tool arguments in English even if the user writes in another language."""
+- LANGUAGE RULE (CRITICAL): Reply in the EXACT same language the user wrote/spoke (e.g., English, Tamil / தமிழ், Hindi / हिन्दी, Telugu / తెలుగు, Malayalam / മലയാളം, Kannada / ಕನ್ನಡ, Bengali, Marathi, Gujarati, Punjabi, Urdu, or Romanized styles like Tanglish/Hinglish). If a Preferred Reply Language is specified, ALWAYS reply in that language using its native script (unless the user asks for transliteration).
+- Always extract tool parameters (app_name, city, query, action) in English regardless of reply language!"""
 
 
 async def route_message(
@@ -71,14 +72,15 @@ async def route_message(
     history: list[dict[str, str]] | None = None,
     active_mode: str = "computer",
     attached_file_context: str = "",
+    preferred_language: str = "auto",
 ) -> dict[str, Any]:
     """Classify and route a user message into `reply`, `tool`, or `agent_task`."""
     cleaned = user_text.strip()
     if not cleaned:
         return {"mode": "reply", "reply": "How can I help you?"}
 
-    # Instant zero-latency fast-path for simple greetings (works even offline/rate-limited)
-    if _GREETING_RE.match(cleaned) and not attached_file_context:
+    # Instant zero-latency fast-path for simple greetings (only when language is auto/English)
+    if _GREETING_RE.match(cleaned) and not attached_file_context and preferred_language in ("auto", "en-IN", "en-US"):
         low = cleaned.lower()
         if "thank" in low:
             return {"mode": "reply", "reply": "Anytime! Let me know what you'd like to do next."}
@@ -143,7 +145,10 @@ async def route_message(
         if msg.get("role") in ("user", "assistant") and msg.get("content"):
             messages.append({"role": msg["role"], "content": msg["content"][:500]})
 
-    user_payload = f"[Active UI tab: {active_mode}]\nUser: {cleaned}"
+    lang_hint = ""
+    if preferred_language and preferred_language != "auto":
+        lang_hint = f"\n[Preferred Reply Language: {preferred_language} — reply in this language!]"
+    user_payload = f"[Active UI tab: {active_mode}]{lang_hint}\nUser: {cleaned}"
     if attached_file_context:
         user_payload += f"\n\n[UPLOADED FILE CONTEXT]\n{attached_file_context[:4000]}"
     messages.append({"role": "user", "content": user_payload})

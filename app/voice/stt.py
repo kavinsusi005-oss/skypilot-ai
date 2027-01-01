@@ -104,15 +104,19 @@ class SpeechToText:
             wf.writeframes(pcm_bytes)
         return buf.getvalue()
 
-    def transcribe_wav_bytes(self, wav_bytes: bytes, *, whisper_api_key: str = "") -> str:
+    def transcribe_wav_bytes(self, wav_bytes: bytes, *, whisper_api_key: str = "", language: str = "auto") -> str:
         """Transcribe WAV bytes via OpenAI Whisper API (if key set) or SpeechRecognition fallback."""
+        lang_tag = None if not language or language == "auto" else language
         if whisper_api_key:
             try:
+                data = {"model": "whisper-1"}
+                if lang_tag:
+                    data["language"] = lang_tag.split("-")[0]
                 resp = httpx.post(
                     "https://api.openai.com/v1/audio/transcriptions",
                     headers={"Authorization": f"Bearer {whisper_api_key}"},
                     files={"file": ("audio.wav", wav_bytes, "audio/wav")},
-                    data={"model": "whisper-1"},
+                    data=data,
                     timeout=30.0,
                 )
                 if resp.status_code < 400:
@@ -124,14 +128,15 @@ class SpeechToText:
             except Exception as exc:
                 logger.warning("Whisper API call failed: %s", exc)
 
-        # Fallback: SpeechRecognition Google Web Speech API
+        # Fallback: SpeechRecognition Google Web Speech API (supports ta-IN, hi-IN, te-IN, ml-IN, kn-IN, en-IN, etc.)
         try:
             import speech_recognition as sr
 
             recognizer = sr.Recognizer()
             with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
                 audio = recognizer.record(source)
-            return str(recognizer.recognize_google(audio)).strip()
+            kwargs = {"language": lang_tag} if lang_tag else {}
+            return str(recognizer.recognize_google(audio, **kwargs)).strip()
         except ImportError as exc:
             raise STTError(
                 "No transcription backend available. Set OPENAI_API_KEY/WHISPER_API_KEY or install SpeechRecognition."

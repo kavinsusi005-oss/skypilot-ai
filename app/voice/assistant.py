@@ -20,8 +20,13 @@ class VoiceAssistant:
         self.vault = vault
         self.stt = SpeechToText()
         self.tts = TextToSpeech()
+        self.language = "auto"
         self.wake_word_enabled = settings.wake_word_enabled
         self.wake_word = settings.wake_word.strip().lower()
+
+    def set_language(self, lang_code: str) -> None:
+        self.language = (lang_code or "auto").strip()
+        self.tts.set_language(self.language)
 
     def _whisper_key(self) -> str:
         return self.vault.get_secret("WHISPER_API_KEY", env_fallback="WHISPER_API_KEY") or self.vault.get_secret(
@@ -35,7 +40,11 @@ class VoiceAssistant:
 
     def finish_listening_and_transcribe(self) -> str:
         wav_bytes = self.stt.stop_recording()
-        transcript = self.stt.transcribe_wav_bytes(wav_bytes, whisper_api_key=self._whisper_key())
+        transcript = self.stt.transcribe_wav_bytes(
+            wav_bytes,
+            whisper_api_key=self._whisper_key(),
+            language=self.language,
+        )
         return self.strip_wake_word_if_needed(transcript)
 
     def strip_wake_word_if_needed(self, transcript: str) -> str:
