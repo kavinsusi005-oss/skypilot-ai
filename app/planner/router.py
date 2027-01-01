@@ -38,9 +38,9 @@ Decide how to handle the user's message. Return strictly valid JSON with ONE of 
 {"mode": "tool", "tool": "<tool_name>", "args": { ... }, "speak": "Optional short confirmation phrase"}
 
 Available direct tools:
-- open_app(app_name)              — open Notepad, Chrome, VS Code, Calculator, Paint, Explorer, Terminal, Edge, etc.
+- open_app(app_name)              — open installed Windows desktop apps: WhatsApp, Notepad, Chrome, VS Code, Calculator, Paint, Explorer, Terminal, Edge, Microsoft Store, Photos, Clock, Spotify, Telegram, Discord, etc.
 - close_application(name)         — close an app (user confirms)
-- open_website(url_or_name)       — open YouTube, GitHub, Gmail, Google, or any URL in default browser
+- open_website(url_or_name)       — open websites like YouTube, GitHub, Gmail, Google, or "whatsapp web" in default browser
 - youtube_play(query)             — search and play a YouTube video
 - weather_report(city)            — live weather report for a city (use "auto" if unspecified)
 - quick_web_search(query)         — fast web answer / research lookup
@@ -117,10 +117,12 @@ async def route_message(
         m_open = re.match(r"^(?:open|launch|start)\s+([a-zA-Z0-9 ._-]{2,32})$", low)
         if m_open:
             target = m_open.group(1).strip()
-            if target in ("youtube", "google", "gmail", "github", "chatgpt", "reddit", "wikipedia", "linkedin", "netflix", "spotify", "whatsapp"):
-                return {"mode": "tool", "tool": "open_website", "args": {"url_or_name": target}}
-            if target in ("notepad", "calculator", "calc", "paint", "explorer", "file explorer", "chrome", "google chrome", "edge", "vscode", "vs code", "terminal", "cmd", "powershell", "settings", "task manager"):
+            if target in ("whatsapp web", "web whatsapp"):
+                return {"mode": "tool", "tool": "open_website", "args": {"url_or_name": "whatsapp"}}
+            if target in ("whatsapp", "whatsapp desktop", "notepad", "calculator", "calc", "paint", "explorer", "file explorer", "chrome", "google chrome", "edge", "vscode", "vs code", "terminal", "cmd", "powershell", "settings", "task manager", "store", "microsoft store", "photos", "clock", "telegram", "discord"):
                 return {"mode": "tool", "tool": "open_app", "args": {"app_name": target}}
+            if target in ("youtube", "google", "gmail", "github", "chatgpt", "reddit", "wikipedia", "linkedin", "netflix", "spotify"):
+                return {"mode": "tool", "tool": "open_website", "args": {"url_or_name": target}}
 
         m_yt = re.match(r"^play\s+(.+?)(?:\s+on\s+youtube)?$", cleaned, re.IGNORECASE)
         if m_yt and ("youtube" in low or len(m_yt.group(1).split()) >= 2):

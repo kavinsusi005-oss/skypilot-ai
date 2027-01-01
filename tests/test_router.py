@@ -37,6 +37,13 @@ async def test_simple_commands_route_to_single_tool() -> None:
     assert r_app["mode"] == "tool" and r_app["tool"] == "open_app"
     assert r_app["args"]["app_name"] == "notepad"
 
+    r_wa = await route_message(_UnusedLLM(), "open whatsapp")  # type: ignore[arg-type]
+    assert r_wa["mode"] == "tool" and r_wa["tool"] == "open_app"
+    assert r_wa["args"]["app_name"] == "whatsapp"
+
+    r_wa_web = await route_message(_UnusedLLM(), "open whatsapp web")  # type: ignore[arg-type]
+    assert r_wa_web["mode"] == "tool" and r_wa_web["tool"] == "open_website"
+
     r_site = await route_message(_UnusedLLM(), "open youtube")  # type: ignore[arg-type]
     assert r_site["mode"] == "tool" and r_site["tool"] == "open_website"
 

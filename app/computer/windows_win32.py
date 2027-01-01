@@ -34,6 +34,12 @@ APP_ALIASES: dict[str, list[str]] = {
     "microsoft edge": ["msedge.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"],
     "settings": ["ms-settings:"],
     "task manager": ["taskmgr.exe"],
+    "whatsapp": ["whatsapp:", r"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"],
+    "whatsapp desktop": ["whatsapp:", r"shell:AppsFolder\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App"],
+    "store": ["ms-windows-store:"],
+    "microsoft store": ["ms-windows-store:"],
+    "photos": ["ms-photos:"],
+    "clock": ["ms-clock:"],
 }
 
 
@@ -164,17 +170,51 @@ class WindowsManager:
         except Exception as exc:
             return False, f"Failed to focus window '{match.title}': {exc}"
 
+    def _find_start_app_id(self, name: str) -> str | None:
+        """Look up an installed Windows Store / UWP / Start Menu app ID via Get-StartApps."""
+        if sys.platform != "win32":
+            return None
+        target = name.strip().lower().replace("'", "")
+        if not target:
+            return None
+        script = (
+            "$apps = Get-StartApps -ErrorAction SilentlyContinue; "
+            f"$m = $apps | Where-Object {{ $_.Name.ToLower() -eq '{target}' }} | Select-Object -First 1; "
+            f"if (-not $m) {{ $m = $apps | Where-Object {{ $_.Name.ToLower() -like '*{target}*' }} | Select-Object -First 1 }}; "
+            "if ($m) { Write-Output $m.AppID }"
+        )
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=6.0,
+                creationflags=creationflags,
+            )
+            app_id = (proc.stdout or "").strip().splitlines()
+            if app_id and app_id[0].strip():
+                return app_id[0].strip()
+        except Exception as exc:
+            logger.debug("Get-StartApps lookup failed for '%s': %s", name, exc)
+        return None
+
     def launch_application(self, name: str) -> tuple[bool, str]:
         raw = name.strip()
         if not raw:
             return False, "Application name cannot be empty."
 
-        candidates = APP_ALIASES.get(raw.lower(), [raw])
+        candidates = list(APP_ALIASES.get(raw.lower(), []))
         last_error = ""
 
+        # 1. Check direct alias candidates (URIs, shell:AppsFolder, known exes)
         for cand in candidates:
             try:
-                if cand.startswith("ms-settings:") and sys.platform == "win32":
+                if cand.startswith("shell:") and sys.platform == "win32":
+                    subprocess.Popen(["explorer.exe", cand], close_fds=True)
+                    return True, f"Launched '{raw}' ({cand})."
+
+                if cand.endswith(":") and " " not in cand and sys.platform == "win32":
                     os.startfile(cand)  # type: ignore[attr-defined]
                     return True, f"Launched '{raw}' ({cand})."
 
@@ -182,13 +222,32 @@ class WindowsManager:
                 if resolved:
                     subprocess.Popen([resolved], close_fds=True)
                     return True, f"Launched '{raw}' ({resolved})."
+            except Exception as exc:
+                last_error = str(exc)
+                continue
 
+        # 2. Check dynamic Windows Start Menu / Store AppID (supports ANY installed MSIX/UWP app!)
+        if sys.platform == "win32":
+            app_id = self._find_start_app_id(raw)
+            if app_id:
+                try:
+                    subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{app_id}"], close_fds=True)
+                    return True, f"Launched installed Windows app '{raw}' ({app_id})."
+                except Exception as exc:
+                    last_error = str(exc)
+
+        # 3. Direct executable lookup in PATH / filesystem
+        for cand in [raw]:
+            try:
+                resolved = shutil.which(cand) or (cand if os.path.exists(cand) else None)
+                if resolved:
+                    subprocess.Popen([resolved], close_fds=True)
+                    return True, f"Launched '{raw}' ({resolved})."
                 if sys.platform == "win32":
                     subprocess.Popen(["cmd", "/c", "start", "", cand], shell=False)
                     return True, f"Requested Windows launch for '{raw}' ({cand})."
             except Exception as exc:
                 last_error = str(exc)
-                continue
 
         return False, f"Could not launch application '{raw}': {last_error or 'not found'}"
 
