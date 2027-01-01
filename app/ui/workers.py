@@ -18,20 +18,30 @@ class TaskWorker(QThread):
     finished_result = Signal(dict)
     failed = Signal(str)
 
-    def __init__(self, runtime: AgentRuntime, goal: str, agent_mode: str, conversation_id: str | None) -> None:
+    def __init__(
+        self,
+        runtime: AgentRuntime,
+        goal: str,
+        agent_mode: str,
+        conversation_id: str | None,
+        *,
+        attached_file_context: str = "",
+    ) -> None:
         super().__init__()
         self.runtime = runtime
         self.goal = goal
         self.agent_mode = agent_mode
         self.conversation_id = conversation_id
+        self.attached_file_context = attached_file_context
 
     def run(self) -> None:
         try:
             result = run_coroutine_sync(
-                self.runtime.planner.run_task(
+                self.runtime.planner.handle_message(
                     self.goal,
                     agent_mode=self.agent_mode,
                     conversation_id=self.conversation_id,
+                    attached_file_context=self.attached_file_context,
                     on_event=lambda evt: self.event_emitted.emit(evt),
                 )
             )

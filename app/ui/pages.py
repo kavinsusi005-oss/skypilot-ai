@@ -293,7 +293,7 @@ class SettingsPage(QWidget):
         ai_form.addRow(ai_hdr)
 
         self.provider_combo = QComboBox()
-        self.provider_combo.addItems(["openai", "gemini", "anthropic", "ollama", "custom"])
+        self.provider_combo.addItems(["gemini", "openrouter", "openai", "anthropic", "ollama", "custom"])
         self.provider_combo.setCurrentText(runtime.settings.provider)
         self.provider_combo.currentTextChanged.connect(self._on_provider_changed)
         ai_form.addRow("Active Provider:", self.provider_combo)
@@ -409,6 +409,7 @@ class SettingsPage(QWidget):
         return {
             "openai": "OPENAI_API_KEY",
             "gemini": "GEMINI_API_KEY",
+            "openrouter": "OPENROUTER_API_KEY",
             "anthropic": "ANTHROPIC_API_KEY",
             "custom": "CUSTOM_API_KEY",
         }.get(provider, "")

@@ -57,6 +57,8 @@ class LLMClient:
             return True
         if p == "anthropic":
             return "claude" in m
+        if p == "openrouter":
+            return any(tok in m for tok in ("vl", "vision", "gemma-3", "gemma-4", "gpt-4o", "claude", "gemini"))
         vision_tokens = ("vision", "-vl", "llava", "gpt-4o", "gpt-4.1", "gpt-4-turbo", "pixtral", "gemma3", "moondream", "minicpm-v")
         return any(tok in m for tok in vision_tokens)
 
@@ -79,6 +81,8 @@ class LLMClient:
             return self.vault.get_secret("GEMINI_API_KEY", env_fallback="GEMINI_API_KEY")
         if p == "anthropic":
             return self.vault.get_secret("ANTHROPIC_API_KEY", env_fallback="ANTHROPIC_API_KEY")
+        if p == "openrouter":
+            return self.vault.get_secret("OPENROUTER_API_KEY", env_fallback="OPENROUTER_API_KEY")
         if p == "custom":
             return self.vault.get_secret("CUSTOM_API_KEY", env_fallback="CUSTOM_API_KEY")
         return ""
@@ -173,6 +177,23 @@ class LLMClient:
                     image_bytes=image_bytes,
                     image_mime=image_mime,
                     temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+            if provider == "openrouter":
+                key = self.get_api_key("openrouter")
+                if not key:
+                    raise LLMError(
+                        "OpenRouter API key is not configured. Add OPENROUTER_API_KEY in Settings → API Configuration or .env."
+                    )
+                return await self._call_openrouter_pool(
+                    api_key=key,
+                    primary_model=model,
+                    messages=messages,
+                    system_prompt=system_prompt,
+                    image_bytes=image_bytes,
+                    image_mime=image_mime,
+                    temperature=temperature,
+                    json_mode=json_mode,
                     max_tokens=max_tokens,
                 )
             if provider == "ollama":
@@ -276,7 +297,10 @@ class LLMClient:
             raise LLMError(f"API error {resp.status_code} from {endpoint}: {resp.text[:400]}")
         data = resp.json()
         try:
-            return str(data["choices"][0]["message"]["content"])
+            content = data["choices"][0]["message"].get("content")
+            if content is None or not str(content).strip():
+                raise LLMError(f"Empty content returned from {endpoint}")
+            return str(content)
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"Unexpected OpenAI-compatible response shape: {data}") from exc
 
@@ -427,6 +451,52 @@ class LLMClient:
             raise LLMError(f"Ollama error {resp.status_code}: {resp.text[:400]}")
         data = resp.json()
         return str(data.get("message", {}).get("content", ""))
+
+    async def _call_openrouter_pool(
+        self,
+        *,
+        api_key: str,
+        primary_model: str,
+        messages: list[dict[str, str]],
+        system_prompt: str,
+        image_bytes: bytes | None,
+        image_mime: str,
+        temperature: float,
+        json_mode: bool,
+        max_tokens: int,
+    ) -> str:
+        """OpenRouter client with automatic free-tier fallback pool (inspired by Mark-XXXIX-OR)."""
+        from app.config.settings import DEFAULT_MODELS
+
+        candidates: list[str] = []
+        if primary_model:
+            candidates.append(primary_model)
+        for fallback in DEFAULT_MODELS.get("openrouter", []):
+            if fallback not in candidates:
+                candidates.append(fallback)
+        if image_bytes is not None:
+            candidates = [m for m in candidates if self.supports_vision("openrouter", m)] or candidates[:2]
+
+        last_err = ""
+        for candidate in candidates:
+            try:
+                return await self._call_openai_compat(
+                    base_url="https://openrouter.ai/api/v1",
+                    api_key=api_key,
+                    model=candidate,
+                    messages=messages,
+                    system_prompt=system_prompt,
+                    image_bytes=image_bytes,
+                    image_mime=image_mime,
+                    temperature=temperature,
+                    json_mode=False if ":free" in candidate else json_mode,
+                    max_tokens=max_tokens,
+                )
+            except Exception as exc:
+                last_err = str(exc)
+                logger.warning("OpenRouter model %s failed (%s), trying next fallback…", candidate, last_err[:120])
+                continue
+        raise LLMError(f"All OpenRouter fallback models failed. Last error: {last_err}")
 
 
 def extract_json_object(raw: str) -> dict[str, Any]:

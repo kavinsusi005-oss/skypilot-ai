@@ -152,6 +152,88 @@ class AutonomousPlanner:
     def _best_preview_path(obs: ScreenObservation) -> str:
         return obs.annotated_screenshot_path or obs.screenshot_path
 
+    async def handle_message(
+        self,
+        user_text: str,
+        *,
+        agent_mode: str = "computer",
+        conversation_id: str | None = None,
+        attached_file_context: str = "",
+        on_event: PlannerEventCallback | None = None,
+    ) -> dict[str, Any]:
+        """Smart Mark-XXXIX-OR style entry point.
+
+        Routes greetings/Q&A directly to an instant LLM reply, single-step commands
+        straight to one tool, and true multi-step goals to the full autonomous loop.
+        """
+        from app.planner.router import route_message
+
+        conv_id = self.memory.ensure_conversation(conversation_id, title=user_text[:60], agent_mode=agent_mode)
+        history = self.memory.get_history_for_llm(conv_id, max_messages=10)
+
+        self._emit(on_event, "phase", phase="THINKING", message="Understanding your request…")
+        decision = await route_message(
+            self.llm,
+            user_text,
+            history=history,
+            active_mode=agent_mode,
+            attached_file_context=attached_file_context,
+        )
+        route_mode = str(decision.get("mode", "reply")).lower()
+
+        # 1. Instant direct reply (NO screenshot, NO self-clicking!)
+        if route_mode == "reply":
+            reply = str(decision.get("reply") or "I'm ready to help.").strip()
+            self.memory.record_message(conv_id, "user", user_text, {"route": "reply"})
+            self.memory.record_message(conv_id, "assistant", reply, {"route": "reply"})
+            self._emit(on_event, "done", status="replied", summary=reply, conversation_id=conv_id)
+            return {"conversation_id": conv_id, "status": "replied", "summary": reply, "route": "reply"}
+
+        # 2. Instant single-step tool execution
+        if route_mode == "tool":
+            tool_name = str(decision.get("tool", "")).strip()
+            args = decision.get("args", {}) if isinstance(decision.get("args"), dict) else {}
+            task_id = self.db.create_task(goal=user_text, agent_mode=agent_mode, conversation_id=conv_id)
+            self._current_task_id = task_id
+            self.db.update_task(task_id, status="running")
+            self.memory.record_message(conv_id, "user", user_text, {"task_id": task_id, "route": "tool"})
+
+            self._emit(on_event, "phase", phase="ACT", message=f"Running {tool_name}…")
+            self._emit(on_event, "tool_call", step=1, tool=tool_name, args=args)
+            res = await self.registry.execute(tool_name, args)
+            self._emit(
+                on_event,
+                "tool_result",
+                step=1,
+                tool=tool_name,
+                ok=res.ok,
+                output=_preview_output(res.output),
+                error=res.error,
+            )
+            if res.screenshot_path:
+                self._emit(on_event, "screenshot", path=res.screenshot_path)
+
+            if res.ok:
+                summary = _format_direct_tool_reply(tool_name, res.output)
+                status = "completed"
+            else:
+                summary = f"Couldn't run {tool_name}: {res.error}"
+                status = "failed"
+
+            self.db.add_task_step(task_id, 1, "DIRECT_TOOL", tool_name=tool_name, args=args, observation=summary, status="ok" if res.ok else "failed")
+            self.db.update_task(task_id, status=status, result_summary=summary, error_message=res.error)
+            self.memory.record_message(conv_id, "assistant", summary, {"task_id": task_id, "route": "tool", "status": status})
+            self._emit(on_event, "done", status=status, summary=summary, conversation_id=conv_id)
+            self._current_task_id = None
+            return {"task_id": task_id, "conversation_id": conv_id, "status": status, "summary": summary, "route": "tool"}
+
+        # 3. Complex multi-step autonomous task
+        goal = str(decision.get("goal") or user_text)
+        target_mode = str(decision.get("agent_mode") or agent_mode)
+        if target_mode not in ("computer", "browser", "coding"):
+            target_mode = agent_mode
+        return await self.run_task(goal, agent_mode=target_mode, conversation_id=conv_id, on_event=on_event)
+
     async def run_task(
         self,
         goal: str,
@@ -508,6 +590,35 @@ class AutonomousPlanner:
             reasoning=str(data.get("reasoning", "Replanned after step feedback.")),
             steps=steps or prev_plan.steps,
         )
+
+
+def _format_direct_tool_reply(tool_name: str, output: Any) -> str:
+    if isinstance(output, dict):
+        if tool_name == "get_system_info":
+            batt = f" • Battery {output['battery_percent']:.0f}%" if output.get("battery_percent") is not None else ""
+            return (
+                f"🕒 {output.get('time')} ({output.get('date')})\n"
+                f"CPU: {output.get('cpu_percent')}%  •  RAM: {output.get('memory_percent')}% "
+                f"({output.get('memory_used_gb')}/{output.get('memory_total_gb')} GB)  •  "
+                f"Disk: {output.get('disk_percent')}% ({output.get('disk_free_gb')} GB free)  •  "
+                f"Up: {output.get('uptime')}{batt}"
+            )
+        if tool_name == "list_open_windows":
+            pass
+        if output.get("summary"):
+            return str(output["summary"])
+        if output.get("message"):
+            return str(output["message"])
+        if tool_name == "take_screenshot":
+            return f"Screenshot captured ({output.get('width')}×{output.get('height')}). Active window: {output.get('active_window') or 'Desktop'}."
+        if tool_name == "get_active_window":
+            return f"Active window: {output.get('title') or 'Desktop'} ({output.get('process_name') or 'system'})."
+    if isinstance(output, list) and tool_name == "list_open_windows":
+        titles = [str(w.get("title", "")).strip() for w in output if isinstance(w, dict) and w.get("title")]
+        if not titles:
+            return "No visible open windows found."
+        return "Open windows:\n" + "\n".join(f"• {t}" for t in titles[:12])
+    return _preview_output(output, 600) or f"Completed {tool_name}."
 
 
 def _preview_output(value: Any, limit: int = 500) -> str:

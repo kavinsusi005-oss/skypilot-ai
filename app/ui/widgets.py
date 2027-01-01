@@ -42,15 +42,15 @@ class MessageBubble(QFrame):
         who = "You" if role == "user" else ("SKYPILOT AI" if role == "assistant" else "System")
         who_lbl = QLabel(who)
         who_lbl.setStyleSheet(
-            "font-size: 11px; font-weight: 700; color: "
-            + ("#93c5fd;" if role == "user" else "#60a5fa;" if role == "assistant" else "#94a3b8;")
+            "font-size: 11px; font-weight: 700; font-family: 'Consolas', monospace; color: "
+            + ("#00ff88;" if role == "user" else "#00d4ff;" if role == "assistant" else "#5ab8cc;")
         )
         header.addWidget(who_lbl)
         if badge:
             badge_lbl = QLabel(badge)
             badge_lbl.setStyleSheet(
                 "font-size: 10px; padding: 1px 6px; border-radius: 6px; "
-                "background: #232a38; color: #cbd5e1;"
+                "background: #022233; color: #8ffcff; border: 1px solid #0d4a66;"
             )
             header.addWidget(badge_lbl)
         header.addStretch(1)
@@ -59,7 +59,7 @@ class MessageBubble(QFrame):
         body = QLabel(text)
         body.setWordWrap(True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        body.setStyleSheet("background: transparent; color: #edf2f7; font-size: 13px;")
+        body.setStyleSheet("background: transparent; color: #e2fbff; font-size: 13px;")
         layout.addWidget(body)
 
 

@@ -16,13 +16,21 @@ LOGS_DIR = DATA_DIR / "logs"
 SCREENSHOTS_DIR = DATA_DIR / "screenshots"
 DEFAULT_WORKSPACE = BASE_DIR / "workspace"
 
-ProviderName = Literal["openai", "gemini", "anthropic", "ollama", "custom"]
+ProviderName = Literal["openai", "gemini", "anthropic", "openrouter", "ollama", "custom"]
 
 DEFAULT_MODELS: dict[str, list[str]] = {
+    "gemini": ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"],
+    "openrouter": [
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "scaledown/toolcall:free",
+    ],
     "openai": ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"],
-    "gemini": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
     "anthropic": ["claude-sonnet-4-20250514", "claude-3-5-sonnet-latest", "claude-3-5-haiku-latest"],
-    "ollama": ["llama3.2-vision", "qwen2.5-vl", "llava", "llama3.2"],
+    "ollama": ["llama3.2-vision", "qwen2.5-vl", "llava", "llama3.2:latest", "llama3.2"],
     "custom": ["default"],
 }
 
@@ -105,9 +113,9 @@ class AppSettings(BaseModel):
 
 def _valid_provider(value: str) -> ProviderName:
     v = value.strip().lower()
-    if v in ("openai", "gemini", "anthropic", "ollama", "custom"):
+    if v in ("openai", "gemini", "anthropic", "openrouter", "ollama", "custom"):
         return v  # type: ignore[return-value]
-    return "openai"
+    return "gemini"
 
 
 @lru_cache(maxsize=1)

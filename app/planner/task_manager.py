@@ -9,6 +9,7 @@ from app.agents.registry import ToolRegistry
 from app.browser.agent import BrowserAgent
 from app.coding.agent import CodingAgent
 from app.computer.controller import DesktopController
+from app.computer.quick_actions import QuickActions
 from app.config.settings import AppSettings, get_settings
 from app.database.db import Database
 from app.memory.store import MemoryStore
@@ -33,6 +34,7 @@ class AgentRuntime:
     permissions: PermissionManager
     llm: LLMClient
     computer: DesktopController
+    quick: QuickActions
     ocr: OCREngine
     observer: ScreenObserver
     browser: BrowserAgent
@@ -45,10 +47,21 @@ class AgentRuntime:
 def register_all_tools(
     registry: ToolRegistry,
     computer: DesktopController,
+    quick: QuickActions,
     observer: ScreenObserver,
     browser: BrowserAgent,
     coding: CodingAgent,
 ) -> None:
+    # Instant Everyday Quick Actions (Mark-XXXIX-OR style)
+    registry.register("open_app", "computer", "Open a Windows application by name.", lambda app_name: computer.launch_application(app_name), {"app_name": "str"})
+    registry.register("open_website", "browser", "Open a website alias or URL in the default browser.", quick.open_website, {"url_or_name": "str"})
+    registry.register("youtube_play", "browser", "Search and play a YouTube video in the default browser.", quick.youtube_play, {"query": "str"})
+    registry.register("weather_report", "browser", "Get a live weather report for a city.", quick.weather_report, {"city": "str"})
+    registry.register("quick_web_search", "browser", "Fast web instant-answer search without launching Playwright.", quick.quick_web_search, {"query": "str"})
+    registry.register("volume_control", "computer", "Adjust system volume (up, down, mute, unmute).", quick.volume_control, {"action": "str", "steps": "int=4"})
+    registry.register("desktop_shortcut", "computer", "Run a Windows shortcut (minimize_all, maximize, refresh, new_tab, close_tab, lock, etc.).", quick.desktop_shortcut, {"action": "str"})
+    registry.register("get_system_info", "computer", "Get live CPU, RAM, disk, battery, uptime, time and date.", quick.get_system_info)
+
     # Desktop Control Engine (14 required tools)
     registry.register("take_screenshot", "computer", "Capture desktop screenshot.", computer.take_screenshot, {"monitor_index": "int=1"})
     registry.register("click", "computer", "Left-click at screen coordinates.", computer.click, {"x": "int", "y": "int"})
@@ -112,6 +125,7 @@ def build_runtime(settings: AppSettings | None = None) -> AgentRuntime:
     permissions = PermissionManager(audit=audit, require_confirmations=cfg.require_confirmations)
     llm = LLMClient(cfg, vault)
     computer = DesktopController(permissions=permissions, screenshots_dir=cfg.screenshots_dir)
+    quick = QuickActions(permissions=permissions)
     ocr = OCREngine(tesseract_cmd=cfg.tesseract_cmd)
     observer = ScreenObserver(controller=computer, ocr=ocr, llm=llm, memory=memory)
     browser = BrowserAgent(permissions=permissions, workspace=workspace, screenshots_dir=cfg.screenshots_dir)
@@ -119,7 +133,7 @@ def build_runtime(settings: AppSettings | None = None) -> AgentRuntime:
     voice = VoiceAssistant(cfg, vault)
 
     registry = ToolRegistry()
-    register_all_tools(registry, computer, observer, browser, coding)
+    register_all_tools(registry, computer, quick, observer, browser, coding)
 
     planner = AutonomousPlanner(
         llm=llm,
@@ -141,6 +155,7 @@ def build_runtime(settings: AppSettings | None = None) -> AgentRuntime:
         permissions=permissions,
         llm=llm,
         computer=computer,
+        quick=quick,
         ocr=ocr,
         observer=observer,
         browser=browser,
